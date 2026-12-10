@@ -1,0 +1,31 @@
+services:
+  - type: web
+    name: globalkick-bot
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: Asia/Tehran
+      - key: SLOTS_PER_DAY
+        value: "6"
+      - key: MATCH_GAP_HOURS
+        value: "2"
+      - key: TABLE_MODE
+        value: week
+      - key: BOT_TOKEN
+        sync: false
+      - key: MONGO_URI
+        sync: false
+      - key: OWNER_PASS
+        sync: false
+      - key: ADMIN_PASS
+        sync: false
+      - key: PAY_INFO
+        sync: false
+      - key: SUPPORT_ID
+        sync: false
