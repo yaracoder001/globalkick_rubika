@@ -1,4 +1,4 @@
-const { Team, Fixture, getSetting, setSetting } = require('./db');
+const { Team, Fixture, getSetting, setSetting, getChannel } = require('./db');
 const api = require('./rubika');
 const cfg = require('./config');
 const { tableImage, sortedTeams } = require('./table');
@@ -221,14 +221,19 @@ async function nameMap() {
   return m;
 }
 
+async function getTargets() {
+  const [ch, grp] = await Promise.all([getChannel(), getSetting('group')]);
+  return [...new Set([ch, grp].filter(Boolean))];
+}
+
 async function broadcast(text) {
-  const grp = await getSetting('group');
-  if (grp) await api.send(grp, text);
+  const targets = await getTargets();
+  if (targets.length) await Promise.allSettled(targets.map((c) => api.send(c, text)));
 }
 
 async function broadcastImage(buf, caption) {
-  const grp = await getSetting('group');
-  if (grp) await api.sendImage(grp, buf, caption);
+  const targets = await getTargets();
+  if (targets.length) await Promise.allSettled(targets.map((c) => api.sendImage(c, buf, caption)));
 }
 
 async function programText(week, s) {

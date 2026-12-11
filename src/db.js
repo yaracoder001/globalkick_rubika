@@ -145,6 +145,8 @@ M.setSetting = async (k, v) => {
   return M.Setting.updateOne({ key: k }, { value: v }, { upsert: true });
 };
 
+M.getChannel = async () => (await M.getSetting('channel')) || cfg.channel;
+
 M.connect = async () => {
   await mongoose.connect(cfg.mongo, { maxPoolSize: 10 });
   if ((await M.Team.countDocuments()) === 0) {

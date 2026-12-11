@@ -8,6 +8,7 @@ const {
   Fixture,
   getSetting,
   setSetting,
+  getChannel,
 } = require('./db');
 const api = require('./rubika');
 const game = require('./game');
@@ -21,6 +22,7 @@ const L = {
   table: '📊 جدول',
   fixtures: '📅 برنامه بازی‌ها',
   help: '📖 راهنما',
+  creator: '👨‍💻 سازنده ربات',
   swap: '🔄 تعویض بازیکن',
   tactic: '🧠 تاکتیک',
   upgradeMenu: '⬆️ ارتقای تیم',
@@ -54,7 +56,7 @@ const L = {
 
   // شاخه‌های اصلی اضافی در پنل مدیریت (مالک)
   pVipStoreMgmt: '🎁 مدیریت VIP و فروشگاه',
-  pGroupMgmt: '💬 تنظیمات گروه',
+  pGroupMgmt: '💬 تنظیمات گروه و کانال',
   pBackPanel: '🔙 بازگشت به پنل',
 
   // زیرشاخه‌های مدیریت باشگاه
@@ -75,12 +77,13 @@ const L = {
   vOrders: '🧾 سفارش‌ها',
 
   // زیرشاخه‌های گروه
-  gCast: '📢 پیام به گروه',
-  gStatus: '🔗 وضعیت اتصال گروه',
+  gCast: '📢 پیام به گروه و کانال',
+  gSetChan: '🔗 ثبت کانال',
+  gStatus: '📊 وضعیت گروه و کانال',
 };
 
 const MENUS = {
-  main: [[L.myTeam, L.shop], [L.table, L.fixtures], [L.help]],
+  main: [[L.myTeam, L.shop], [L.table, L.fixtures], [L.help, L.creator]],
   team: [
     [L.swap, L.tactic],
     [L.upgradeMenu, L.myCode],
@@ -135,10 +138,11 @@ const MENUS = {
   ],
   vipStoreMgmt: [
     [L.pGiftVip, L.vList],
-    [L.vAddStore, L.vOrders],
+    [L.vOrders],
+    [L.vAddStore],
     [L.pBackPanel],
   ],
-  groupMgmt: [[L.gCast, L.gStatus], [L.pBackPanel]],
+  groupMgmt: [[L.gCast, L.gSetChan], [L.gStatus], [L.pBackPanel]],
   clubSettings: [[L.cListCodes, L.cFree], [L.pBackPanel]],
 };
 
@@ -152,6 +156,24 @@ const CAT = {
   '🎯 هافبک': 'MID',
   '⚡ مهاجم': 'FWD',
 };
+const VIP_CAT = {
+  '🧤 دروازه‌بان VIP': 'GK',
+  '🛡 دفاع VIP': 'DEF',
+  '🎯 هافبک VIP': 'MID',
+  '⚽ مهاجم VIP': 'FWD',
+};
+const vipCatRows = (backBtn = L.back) => [
+  ['🛡 دفاع VIP', '🧤 دروازه‌بان VIP'],
+  ['⚽ مهاجم VIP', '🎯 هافبک VIP'],
+  [backBtn],
+];
+const vipPlayerBtn = (s) => `✅ ${s.name} (LV ${s.lv || 15})`;
+const vipPlayerRows = (stars, backBtn = L.back) => [...chunk(stars.map(vipPlayerBtn), 2), [backBtn]];
+const findVipByBtn = (stars, txt) => {
+  const clean = txt.replace(/^✅\s*/, '').replace(/\s*\(LV\s*\d+\)$/, '').trim();
+  return stars.find((x) => x.name === clean);
+};
+
 const STYLE_FA = { attack: 'هجومی', balanced: 'متعادل', defense: 'دفاعی' };
 const STYLE_BTN = { '⚔️ هجومی': 'attack', '⚖️ متعادل': 'balanced', '🛡 دفاعی': 'defense' };
 const FORM_BTN = Object.keys(game.FORMS).map((f) => `📐 ${f}`);
@@ -215,9 +237,10 @@ async function readPhoto(t, m) {
 }
 
 async function announce(caption, photoId) {
-  const grp = await getSetting('group');
-  if (!grp) return '⚠️ گروهی متصل نشده است (دستور /connect در گروه).';
-  for (const c of [grp]) {
+  const [ch, grp] = await Promise.all([getChannel(), getSetting('group')]);
+  const targets = [...new Set([ch, grp].filter(Boolean))];
+  if (!targets.length) return '⚠️ گروه یا کانالی متصل نشده است.';
+  for (const c of targets) {
     if (photoId) {
       if (await api.sendFileId(c, photoId, caption)) continue;
       const buf = await api.download(photoId);
@@ -309,6 +332,13 @@ const HELP = [
 ۳) «فروشگاه»: پک بودجه و بازیکن VIP (با تومان) + بازار نقل‌وانتقال (خرید/فروش بازیکن بین تیم‌ها با گرو).
 ۴) هر فصل ۵۸ هفته رفت‌وبرگشت است و هر نوبت ساعت (۱۴، ۱۶، ۱۸، ۲۰، ۲۲، ۰۰) معادل یک هفته کامل بازی‌هاست.`),
   '\n\nدستورها: /start  /team  /panel',
+];
+
+const CREATOR_INFO = [
+  '👨\u200d💻 سازنده ربات\n\n',
+  'این ربات توسط علیرضا صامدی ساخته شده است.\n\n',
+  '⚽ Global Kick یک ربات هوشمند مدیریت لیگ و جام حذفی فوتبال در روبیکاست که امکان هدایت باشگاه‌ها، ارتقای بازیکنان و کادرها، بازار نقل‌وانتقالات، بازیکنان VIP و شبیه‌سازی خودکار مسابقات را فراهم می‌کند.\n\n',
+  '💡 برای ادامه همکاری، سفارش ربات اختصاصی یا دریافت و توسعه این پروژه می‌توانید از طریق آیدی زیر در ارتباط باشید:\n🆔 @fcalireza001',
 ];
 
 const S = {};
@@ -413,15 +443,16 @@ S.packs = async (u, t, chat) => {
   const no = (await Order.countDocuments()) + 1;
   await Order.create({ no, kind: 'coins', uid: u.uid, teamId: team._id, teamName: team.name, coins: pk.coins, price: pk.price });
   for (const o of await User.find({ role: 'owner' }).lean()) api.send(o.uid, `🧾 سفارش #${no}: ${team.name} - ${fmt(pk.coins)} میلیون تومان`);
-  return menu(chat, u, 'shop', [
-    `🧾 سفارش #${no} ثبت شد.\n🪙 ${fmt(pk.coins)} میلیون تومان | 💵 ${fmt(pk.price)} تومان\n\n`,
-    quote(cfg.payInfo || '—'),
-    `\nپس از پرداخت، رسید و شماره سفارش را به ${cfg.support} بفرستید.`,
-  ]);
+  return menu(
+    chat,
+    u,
+    'shop',
+    `🧾 سفارش #${no} ثبت شد.\n💰 ${fmt(pk.coins)} میلیون تومان | 💵 ${fmt(pk.price)} تومان\n\n✅ سفارش شما برای بررسی به مدیریت ارسال شد و پس از تایید، به بودجه باشگاه اضافه می‌شود.`,
+  );
 };
 
 S.starcat = async (u, t, chat) => {
-  const pos = CAT[t];
+  const pos = VIP_CAT[t] || CAT[t];
   if (!pos) return api.send(chat, 'یکی از دسته‌ها را انتخاب کنید.');
   const stars = await starsIn(pos);
   if (!stars.length) return api.send(chat, 'در این دسته بازیکنی نیست.');
@@ -429,19 +460,16 @@ S.starcat = async (u, t, chat) => {
     chat,
     u,
     'buyStar',
-    [
-      `${t}\n\n`,
-      quote(stars.map((s, i) => `${i + 1}) ${s.name} | ${s.rating} | ${fmt(s.price)} تومان`).join('\n')),
-      '\n\nبرای خرید انتخاب کنید (سفارش ثبت و پس از پرداخت اعمال می‌شود):',
-    ],
-    [...stars.map((s, i) => [`${i + 1}) ${s.name} - ${fmt(s.price)} تومان`]), [L.back]],
+    `🌟 بازیکنان VIP موجود در پست ${POS_FA[pos]}:\nبرای خرید روی نام بازیکن کلیک کنید.`,
+    vipPlayerRows(stars, L.back),
     { pos },
   );
 };
 
 S.buyStar = async (u, t, chat) => {
   const team = await myTeam(u);
-  const s = (await starsIn(u.ctx.pos))[parseInt(t, 10) - 1];
+  const stars = await starsIn(u.ctx.pos);
+  const s = findVipByBtn(stars, t) || stars[parseInt(t, 10) - 1];
   if (!s) return api.send(chat, 'از دکمه‌ها انتخاب کنید.');
   if (team.players.some((p) => p.premium && p.name === s.name)) return api.send(chat, 'این بازیکن را قبلاً دارید.');
   const no = (await Order.countDocuments()) + 1;
@@ -459,11 +487,12 @@ S.buyStar = async (u, t, chat) => {
   for (const o of await User.find({ role: 'owner' }).lean()) {
     api.send(o.uid, `🧾 سفارش VIP #${no}: ${team.name} - ${s.name} (${fmt(s.price)} تومان)`);
   }
-  return menu(chat, u, 'shop', [
-    `🧾 سفارش #${no} ثبت شد.\n⭐ ${s.name} | 💵 ${fmt(s.price)} تومان\n\n`,
-    quote(cfg.payInfo || '—'),
-    `\nپس از پرداخت، رسید و شماره سفارش را به ${cfg.support} بفرستید.`,
-  ]);
+  return menu(
+    chat,
+    u,
+    'shop',
+    `🧾 سفارش #${no} ثبت شد.\n⭐ ${s.name} (LV ${s.lv || 15}) | 💵 ${fmt(s.price)} تومان\n\n✅ سفارش شما برای بررسی به مدیریت ارسال شد و پس از تایید، بازیکن به تیم شما اضافه می‌شود.`,
+  );
 };
 
 // ---------- بازار نقل‌وانتقال ----------
@@ -713,22 +742,23 @@ S.cRename = async (u, t, chat) => {
 S.pStar1 = async (u, t, chat) => {
   const team = await findTeam(t);
   if (!team) return api.send(chat, 'از دکمه‌ها انتخاب کنید.');
-  return ask(chat, u, 'pStarCat', `پست بازیکن ویژه برای ${team.name}؟`, catRows(L.pBackPanel), { team: team.key });
+  return ask(chat, u, 'pStarCat', `🌟 پست بازیکن VIP برای ${team.name} را انتخاب کنید:`, vipCatRows(L.pBackPanel), { team: team.key });
 };
 
 S.pStarCat = async (u, t, chat) => {
-  const pos = CAT[t];
+  const pos = VIP_CAT[t] || CAT[t];
   if (!pos) return api.send(chat, 'یکی از دسته‌ها را انتخاب کنید.');
   const stars = await starsIn(pos);
   if (!stars.length) return api.send(chat, 'در این دسته بازیکنی نیست.');
-  return ask(chat, u, 'pStar2', 'کدام بازیکن؟', [...stars.map((s, i) => [`${i + 1}) ${s.name} | ${s.rating}`]), [L.pBackPanel]], {
+  return ask(chat, u, 'pStar2', `🌟 بازیکنان VIP موجود در پست ${POS_FA[pos]}:\nروی نام بازیکن کلیک کنید:`, vipPlayerRows(stars, L.pBackPanel), {
     team: u.ctx.team,
     pos,
   });
 };
 
 S.pStar2 = async (u, t, chat) => {
-  const s = (await starsIn(u.ctx.pos))[parseInt(t, 10) - 1];
+  const stars = await starsIn(u.ctx.pos);
+  const s = findVipByBtn(stars, t) || stars[parseInt(t, 10) - 1];
   if (!s) return api.send(chat, 'از دکمه‌ها انتخاب کنید.');
   return ask(
     chat,
@@ -750,6 +780,22 @@ S.pStarPhoto = async (u, t, chat, m) => {
   if (team.ownerUid) api.send(team.ownerUid, `⭐ بازیکن ویژه ${s.name} از طرف مدیریت به تیم شما اضافه شد!`);
   const r = await announce(transferAnnouncement(team.name, s.name), ph.id);
   return menu(chat, u, 'panel', `✅ ${s.name} به ${team.name} اضافه شد.\n${r}`);
+};
+
+
+S.vListCat = async (u, t, chat) => {
+  const pos = VIP_CAT[t] || CAT[t];
+  if (!pos) return api.send(chat, 'یکی از دسته‌ها را انتخاب کنید.');
+  const stars = await starsIn(pos);
+  if (!stars.length) return api.send(chat, 'در این دسته بازیکنی نیست.');
+  return ask(chat, u, 'vListShow', `🌟 بازیکنان VIP موجود در پست ${POS_FA[pos]}:`, vipPlayerRows(stars, L.pBackPanel), { pos });
+};
+
+S.vListShow = async (u, t, chat) => {
+  const stars = await starsIn(u.ctx.pos);
+  const s = findVipByBtn(stars, t);
+  if (!s) return api.send(chat, 'از دکمه‌ها انتخاب کنید.');
+  return api.send(chat, `⭐ ${s.name}\n📍 پست: ${POS_FA[s.pos]}\n🎖 لول: LV ${s.lv || 15}\n💵 قیمت: ${fmt(s.price)} تومان`);
 };
 
 // افزودن VIP به فروشگاه
@@ -806,10 +852,22 @@ S.pOrder = async (u, t, chat) => {
 };
 
 S.pCast = async (u, t, chat) => {
-  const grp = await getSetting('group');
-  if (!grp) return menu(chat, u, 'panel', '⚠️ گروهی متصل نشده است. ربات را در گروه ادمین کنید و /connect بزنید.');
-  await api.send(grp, `📢 ${t}`);
-  return menu(chat, u, 'panel', '✅ در گروه منتشر شد.');
+  const [ch, grp] = await Promise.all([getChannel(), getSetting('group')]);
+  const targets = [...new Set([ch, grp].filter(Boolean))];
+  if (!targets.length) return menu(chat, u, 'panel', '⚠️ گروه یا کانالی متصل نشده است.');
+  await Promise.allSettled(targets.map((c) => api.send(c, `📢 ${t}`)));
+  return menu(chat, u, 'panel', '✅ در گروه و کانال منتشر شد.');
+};
+
+S.pChan = async (u, t, chat) => {
+  const ch = t.trim();
+  const isAdmin = await api.isBotAdminInGroup(ch);
+  if (!isAdmin) {
+    return api.send(chat, '❌ ربات در این کانال ادمین نیست یا شناسه اشتباه است! ابتدا ربات را در کانال ادمین کنید و دوباره شناسه را بفرستید:');
+  }
+  await setSetting('channel', ch);
+  await api.send(ch, '✅ ربات Global Kick به این کانال متصل شد.');
+  return menu(chat, u, 'panel', '✅ کانال با موفقیت ثبت شد و پیام تست ارسال گردید.');
 };
 
 S.pSched = async (u, t, chat) => {
@@ -858,6 +916,8 @@ async function route(u, t, chat, m) {
   switch (t) {
     case L.help:
       return api.send(chat, HELP);
+    case L.creator:
+      return api.send(chat, CREATOR_INFO);
     case L.table:
       return game.sendTable(chat);
     case L.fixtures:
@@ -944,7 +1004,13 @@ async function route(u, t, chat, m) {
       return ask(chat, u, 'packs', packsText(), [...PACKS.map((p) => [`🪙 ${fmt(p.coins)} میلیون تومان — ${fmt(p.price)} تومان`]), [L.back]]);
     case L.stars:
       if (!team) return needTeam();
-      return ask(chat, u, 'starcat', [...starsText(await Store.find().lean()), '\n\nپست مورد نظر را انتخاب کنید:'], catRows());
+      return ask(
+        chat,
+        u,
+        'starcat',
+        '🌟 به VIP Market خوش آمدید!\nبازیکنان افسانه‌ای فوتبال را با قیمت ویژه خریداری کنید.',
+        vipCatRows(L.back),
+      );
     case L.market:
       return team
         ? menu(chat, u, 'market', ['🔁 بازار نقل‌وانتقال\n\n', quote('فروش بازیکن نیازمند گرو (۱۰٪ قیمت) است.\nکارمزد فروش: ۵٪')])
@@ -990,7 +1056,7 @@ async function route(u, t, chat, m) {
         if (owner) return menu(chat, u, 'vipStoreMgmt', '🎁 مدیریت VIP و فروشگاه');
         break;
       case L.pGroupMgmt:
-        if (owner) return menu(chat, u, 'groupMgmt', '💬 تنظیمات گروه');
+        if (owner) return menu(chat, u, 'groupMgmt', '💬 تنظیمات گروه و کانال');
         break;
 
       // عملیات لیگ و بازی‌ها
@@ -1062,19 +1128,23 @@ async function route(u, t, chat, m) {
       case L.cCoins:
         return ask(chat, u, 'pCoins1', 'تیم را انتخاب کنید:', teamRows(await Team.find().select('name blocked').sort({ name: 1 }).lean(), L.pBackPanel));
       case L.vList:
-        return api.send(chat, starsText(await Store.find().sort({ price: 1 }).lean()));
+        return ask(chat, u, 'vListCat', '🌟 لیست بازیکنان VIP\nپست مورد نظر را انتخاب کنید:', vipCatRows(L.pBackPanel));
       case L.vAddStore:
         return ask(chat, u, 'ps1', '🆕 ساخت بازیکن ویژه\n\n📍 مرحله ۱/۴ — پست بازیکن:', catRows(L.pBackPanel));
       case L.gStatus: {
-        const grp = await getSetting('group');
+        const [ch, grp] = await Promise.all([getChannel(), getSetting('group')]);
         return api.send(
           chat,
-          (grp ? '✅ گروه متصل ثبت شده است.\n\n' : '⚠️ هنوز گروهی متصل نشده است.\n\n') +
-            'برای اتصال گروه:\n۱) ربات را به گروه اضافه و ادمین کنید.\n۲) داخل گروه دستور /connect را ارسال کنید.',
+          `📊 وضعیت اتصال:\n` +
+            `• گروه: ${grp ? '✅ متصل' : '⚠️ متصل نیست'}\n` +
+            `• کانال: ${ch ? '✅ متصل' : '⚠️ متصل نیست'}\n\n` +
+            'برای اتصال گروه یا کانال:\n۱) ربات را اضافه و ادمین کنید.\n۲) داخل گروه/کانال دستور /connect را بزنید (یا از «🔗 ثبت کانال» شناسه کانال را بدهید).',
         );
       }
+      case L.gSetChan:
+        return ask(chat, u, 'pChan', 'شناسه (chat_id) کانال را بفرستید (ربات باید در کانال ادمین باشد):', [[L.pBackPanel]]);
       case L.gCast:
-        return ask(chat, u, 'pCast', 'متن پیام برای ارسال به «گروه» را بنویسید:', [[L.pBackPanel]]);
+        return ask(chat, u, 'pCast', 'متن پیام برای ارسال به «گروه و کانال» را بنویسید:', [[L.pBackPanel]]);
       case L.vOrders: {
         const os = await Order.find({ status: 'pending' }).lean();
         if (!os.length) return api.send(chat, 'سفارشی در انتظار نیست.');
@@ -1100,20 +1170,21 @@ async function handle(upd) {
   if (!text && !m.file) return;
   const uid = m.sender_id || chat;
   const u = (await User.findOne({ uid })) || (await User.create({ uid }));
-  if (chat.startsWith('g')) {
-    if (text === '/connect' || text === '/setgroup') {
+  if (chat.startsWith('g') || chat.startsWith('c')) {
+    const isChannel = chat.startsWith('c');
+    if (text === '/connect' || text === '/setgroup' || text === '/setchannel') {
       if (!isStaff(u)) {
-        return api.send(chat, '⚠️ ابتدا در پیوی ربات دستور /panel را بزنید و وارد پنل مدیریت شوید، سپس /connect را در گروه ارسال کنید.');
+        return api.send(chat, '⚠️ ابتدا در پیوی ربات دستور /panel را بزنید و وارد پنل مدیریت شوید، سپس /connect را ارسال کنید.');
       }
       const isAdmin = await api.isBotAdminInGroup(chat);
       if (!isAdmin) {
-        return api.send(chat, '❌ ربات در این گروه ادمین نیست! لطفاً ابتدا ربات را در گروه ادمین کنید و دوباره دستور /connect را بزنید.');
+        return api.send(chat, `❌ ربات در این ${isChannel ? 'کانال' : 'گروه'} ادمین نیست! لطفاً ابتدا ربات را ادمین کنید و دوباره /connect را بزنید.`);
       }
-      await setSetting('group', chat);
-      return api.send(chat, '✅ ربات با موفقیت به این گروه متصل شد و دسترسی ادمین تایید گردید. نتایج و جدول بازی‌ها در این گروه اعلام می‌شود.');
+      await setSetting(isChannel ? 'channel' : 'group', chat);
+      return api.send(chat, `✅ ربات با موفقیت به این ${isChannel ? 'کانال' : 'گروه'} متصل شد و دسترسی ادمین تایید گردید. نتایج و جدول بازی‌ها همزمان ارسال می‌شود.`);
     }
-    const connectedGroup = await getSetting('group');
-    if (connectedGroup === chat && (text === '/table' || text === 'جدول' || text === L.table)) {
+    const [connectedGroup, connectedChannel] = await Promise.all([getSetting('group'), getChannel()]);
+    if ((connectedGroup === chat || connectedChannel === chat) && (text === '/table' || text === 'جدول' || text === L.table)) {
       return game.sendTable(chat);
     }
     return;
