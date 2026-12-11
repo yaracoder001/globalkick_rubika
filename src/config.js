@@ -9,6 +9,7 @@ const c = {
   tz: process.env.TZ,
   port: Number(process.env.PORT || 3000),
   channel: process.env.CHANNEL_ID || '',
+  group: process.env.GROUP_ID || '',
   richMode: process.env.RICH_MODE || 'metadata', // metadata | html | markdown | plain
   metaIndex: process.env.META_INDEX || 'cp',     // cp (کاراکتر) | utf16
   slots: Number(process.env.SLOTS_PER_DAY || process.env.SLOT_PER_DAY || 6),

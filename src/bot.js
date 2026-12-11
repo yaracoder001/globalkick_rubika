@@ -9,6 +9,7 @@ const {
   getSetting,
   setSetting,
   getChannel,
+  getGroup,
 } = require('./db');
 const api = require('./rubika');
 const game = require('./game');
@@ -138,8 +139,7 @@ const MENUS = {
   ],
   vipStoreMgmt: [
     [L.pGiftVip, L.vList],
-    [L.vOrders],
-    [L.vAddStore],
+    [L.vAddStore, L.vOrders],
     [L.pBackPanel],
   ],
   groupMgmt: [[L.gCast, L.gSetChan], [L.gStatus], [L.pBackPanel]],
@@ -237,7 +237,7 @@ async function readPhoto(t, m) {
 }
 
 async function announce(caption, photoId) {
-  const [ch, grp] = await Promise.all([getChannel(), getSetting('group')]);
+  const [ch, grp] = await Promise.all([getChannel(), getGroup()]);
   const targets = [...new Set([ch, grp].filter(Boolean))];
   if (!targets.length) return '⚠️ گروه یا کانالی متصل نشده است.';
   for (const c of targets) {
@@ -852,7 +852,7 @@ S.pOrder = async (u, t, chat) => {
 };
 
 S.pCast = async (u, t, chat) => {
-  const [ch, grp] = await Promise.all([getChannel(), getSetting('group')]);
+  const [ch, grp] = await Promise.all([getChannel(), getGroup()]);
   const targets = [...new Set([ch, grp].filter(Boolean))];
   if (!targets.length) return menu(chat, u, 'panel', '⚠️ گروه یا کانالی متصل نشده است.');
   await Promise.allSettled(targets.map((c) => api.send(c, `📢 ${t}`)));
@@ -1132,7 +1132,7 @@ async function route(u, t, chat, m) {
       case L.vAddStore:
         return ask(chat, u, 'ps1', '🆕 ساخت بازیکن ویژه\n\n📍 مرحله ۱/۴ — پست بازیکن:', catRows(L.pBackPanel));
       case L.gStatus: {
-        const [ch, grp] = await Promise.all([getChannel(), getSetting('group')]);
+        const [ch, grp] = await Promise.all([getChannel(), getGroup()]);
         return api.send(
           chat,
           `📊 وضعیت اتصال:\n` +
@@ -1183,7 +1183,7 @@ async function handle(upd) {
       await setSetting(isChannel ? 'channel' : 'group', chat);
       return api.send(chat, `✅ ربات با موفقیت به این ${isChannel ? 'کانال' : 'گروه'} متصل شد و دسترسی ادمین تایید گردید. نتایج و جدول بازی‌ها همزمان ارسال می‌شود.`);
     }
-    const [connectedGroup, connectedChannel] = await Promise.all([getSetting('group'), getChannel()]);
+    const [connectedGroup, connectedChannel] = await Promise.all([getGroup(), getChannel()]);
     if ((connectedGroup === chat || connectedChannel === chat) && (text === '/table' || text === 'جدول' || text === L.table)) {
       return game.sendTable(chat);
     }

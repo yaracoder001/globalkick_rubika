@@ -146,6 +146,7 @@ M.setSetting = async (k, v) => {
 };
 
 M.getChannel = async () => (await M.getSetting('channel')) || cfg.channel;
+M.getGroup = async () => (await M.getSetting('group')) || cfg.group;
 
 M.connect = async () => {
   await mongoose.connect(cfg.mongo, { maxPoolSize: 10 });

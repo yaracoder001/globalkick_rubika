@@ -1,4 +1,4 @@
-const { Team, Fixture, getSetting, setSetting, getChannel } = require('./db');
+const { Team, Fixture, getSetting, setSetting, getChannel, getGroup } = require('./db');
 const api = require('./rubika');
 const cfg = require('./config');
 const { tableImage, sortedTeams } = require('./table');
@@ -222,7 +222,7 @@ async function nameMap() {
 }
 
 async function getTargets() {
-  const [ch, grp] = await Promise.all([getChannel(), getSetting('group')]);
+  const [ch, grp] = await Promise.all([getChannel(), getGroup()]);
   return [...new Set([ch, grp].filter(Boolean))];
 }
 

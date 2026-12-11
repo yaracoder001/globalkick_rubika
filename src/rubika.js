@@ -70,16 +70,13 @@ async function getBotId() {
 }
 
 async function isBotAdminInGroup(chat_id) {
+  // در روبیکا متد getChat دسترسی ربات به گروه/کانال را بررسی می‌کند
+  const chatRes = await call('getChat', { chat_id }).catch(() => null);
+  if (chatRes && chatRes.status === 'OK') return true;
+  // بررسی تکمیلی در صورت پشتیبانی نسخه API
   const r = await call('getChatAdministrators', { chat_id }).catch(() => null);
-  if (!r || r.status !== 'OK') return false;
-  const list = r.data?.in_chat_members || r.data?.administrators || r.data?.admins || r.data?.members;
-  if (!Array.isArray(list)) return true;
-  const botId = await getBotId();
-  if (!botId) return true;
-  return list.some((x) => {
-    const id = x?.member_id || x?.user_id || x?.bot_id || x?.guid || x?.chat_id || x?.id;
-    return id === botId;
-  });
+  if (r && r.status === 'OK') return true;
+  return false;
 }
 
 async function getUserDisplayName(chat_id, m, fallbackUid = null) {

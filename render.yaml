@@ -25,7 +25,7 @@ services:
         sync: false
       - key: ADMIN_PASS
         sync: false
-      - key: PAY_INFO
+      - key: GROUP_ID
         sync: false
-      - key: SUPPORT_ID
+      - key: CHANNEL_ID
         sync: false
