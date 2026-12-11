@@ -242,7 +242,8 @@ async function programText(week, s) {
   const nm = await nameMap();
   const total = s.totalWeeks || week;
   return [
-    `📅 برنامه هفته ${week} از ${total} | فصل ${s.teamCount || 30} تیمی | ${STAGE_FA[fx[0].stage]}\n⏰ ساعت ${hm(fx[0].at)} (${fx[0].at.toLocaleDateString('fa-IR')})\n\n`,
+    api.bold(`📅 برنامه هفته ${week} از ${total} | فصل ${s.teamCount || 30} تیمی | ${STAGE_FA[fx[0].stage]}`),
+    `\n⏰ ساعت ${hm(fx[0].at)} (${fx[0].at.toLocaleDateString('fa-IR')})\n\n`,
     api.quote(
       fx
         .map((f) => {
@@ -298,7 +299,7 @@ async function startSeason(no = 1) {
   const txt = await programText(1, s);
   await setSetting('programWeek', `${no}:1`);
   await broadcast([
-    `🏁 فصل ${no} (${s.teamCount} تیمی - ${totalWeeks} هفته) شروع شد!\n⏰ ساعت‌های بازی: ${times.map(fmtSlot).join(' | ')}\n\n`,
+    api.bold(`🏁 فصل ${no} (${s.teamCount} تیمی - ${totalWeeks} هفته) شروع شد!`), `\n⏰ ساعت‌های بازی: ${times.map(fmtSlot).join(' | ')}\n\n`,
     ...(txt || []),
   ]);
   return sd;
@@ -314,7 +315,7 @@ async function createKO(s, stage, pairs) {
   await assignTimes();
   const nm = await nameMap();
   await broadcast([
-    `🎯 قرعه ${STAGE_FA[stage]} (هفته ${nextWeek})\n\n`,
+    api.bold(`🎯 قرعه ${STAGE_FA[stage]} (هفته ${nextWeek})`), '\n\n',
     api.quote(
       pairs
         .map(([h, a]) => `${nm[String(h)].name} 🆚 ${nm[String(a)].name}`)
@@ -424,10 +425,14 @@ async function weekEnd(season, week, stage) {
   });
 
   const allInj = fx.flatMap((f) => f.injuries || []);
-  let msg = `${header}\n\n${lines.join('\n')}`;
-  if (allInj.length) {
-    msg += `\n\n🧑‍⚕️ اخبار مصدومیت:\n${allInj.map((x) => `- 🧑‍⚕️${x}`).join('\n')}`;
-  }
+  const msg = [
+    api.bold(header),
+    '\n\n',
+    api.quote(lines.join('\n')),
+    ...(allInj.length
+      ? ['\n\n', api.bold('🧑‍⚕️ اخبار مصدومیت:'), '\n', api.quote(allInj.map((x) => `- 🧑‍⚕️${x}`).join('\n'))]
+      : []),
+  ];
 
   await broadcast(msg);
   if (stage === 'L') {
@@ -586,13 +591,18 @@ async function inspectSchedule() {
   if (!s) return '⚠️ هنوز فصلی قرعه‌کشی نشده است.';
   const dateStr = (s.startDate || '').replace(/-/g, '/');
   return [
-    `🔧 بررسی برنامه لیگ`,
-    `📌 فصل فعال: فصل ${s.teamCount || 30} تیمی - ${dateStr}`,
-    `📊 وضعیت: ${STAGE_FA[s.stage] || s.stage}`,
-    `🎮 بازی‌های کل: ${totalFx} | انجام‌شده: ${playedFx} | باقی‌مانده: ${totalFx - playedFx}`,
-    nextFx ? `⏭ هفته بعدی: هفته ${nextFx.day} (${nextFx.at ? hm(nextFx.at) : 'بدون ساعت'})` : '✅ تمام بازی‌ها انجام شده است.',
-    `⏰ نوبت‌های روزانه (هر ساعت = ۱ هفته): ${times.map(fmtSlot).join(' | ')}`,
-  ].join('\n');
+    api.bold('🔧 بررسی برنامه لیگ'),
+    '\n\n',
+    api.quote(
+      [
+        `📌 فصل فعال: فصل ${s.teamCount || 30} تیمی - ${dateStr}`,
+        `📊 وضعیت: ${STAGE_FA[s.stage] || s.stage}`,
+        `🎮 بازی‌های کل: ${totalFx} | انجام‌شده: ${playedFx} | باقی‌مانده: ${totalFx - playedFx}`,
+        nextFx ? `⏭ هفته بعدی: هفته ${nextFx.day} (${nextFx.at ? hm(nextFx.at) : 'بدون ساعت'})` : '✅ تمام بازی‌ها انجام شده است.',
+        `⏰ نوبت‌های روزانه (هر ساعت = ۱ هفته): ${times.map(fmtSlot).join(' | ')}`,
+      ].join('\n'),
+    ),
+  ];
 }
 
 module.exports = {

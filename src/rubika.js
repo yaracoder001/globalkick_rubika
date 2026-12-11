@@ -19,20 +19,34 @@ const seg = (t) => (s) => ({ t, s: String(s) });
 const mono = seg('Mono'), quote = seg('Quote'), bold = seg('Bold'), pre = seg('Pre');
 const esc = (x) => x.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 function render(content) {
-  const segs = (Array.isArray(content) ? content.flat() : [content]).map((x) => (typeof x === 'object' && x ? x : { t: null, s: String(x) }));
-  const mode = cfg.richMode, len = (x) => (cfg.metaIndex === 'utf16' ? x.length : [...x].length);
-  if (mode === 'plain' || !segs.some((x) => x.t)) return { text: segs.map((x) => x.s).join('').slice(0, 4000) };
+  const flat = (Array.isArray(content) ? content.flat(Infinity) : [content]).map((x) =>
+    typeof x === 'object' && x && 's' in x ? { t: x.t || null, s: String(x.s ?? '') } : { t: null, s: String(x ?? '') },
+  );
+  const mode = cfg.richMode;
+  const len = (x) => (cfg.metaIndex === 'utf16' ? x.length : [...x].length);
+  if (mode === 'plain' || !flat.some((x) => x.t)) return { text: flat.map((x) => x.s).join('').slice(0, 4000) };
   if (mode === 'html') {
     const tag = { Mono: 'code', Quote: 'blockquote', Bold: 'b', Pre: 'pre' };
-    return { text: segs.map((x) => (x.t ? `<${tag[x.t]}>${esc(x.s)}</${tag[x.t]}>` : esc(x.s))).join(''), parse_mode: 'HTML' };
+    return { text: flat.map((x) => (x.t ? `<${tag[x.t]}>${esc(x.s)}</${tag[x.t]}>` : esc(x.s))).join(''), parse_mode: 'HTML' };
   }
   if (mode === 'markdown') {
     const md = { Mono: (v) => '`' + v + '`', Bold: (v) => '**' + v + '**', Pre: (v) => '```' + v + '```', Quote: (v) => v.split('\n').map((l) => '> ' + l).join('\n') };
-    return { text: segs.map((x) => (x.t ? md[x.t](x.s) : x.s)).join(''), parse_mode: 'Markdown' };
+    return { text: flat.map((x) => (x.t ? md[x.t](x.s) : x.s)).join(''), parse_mode: 'Markdown' };
   }
-  let text = ''; const parts = [];
-  for (const x of segs) { if (x.t && x.s) parts.push({ type: x.t, from_index: len(text), length: len(x.s) }); text += x.s; }
-  return { text, metadata: { meta_data_parts: parts } };
+  let text = '';
+  let lastEnd = 0;
+  const parts = [];
+  for (const x of flat) {
+    if (!x.s) continue;
+    const start = len(text);
+    const segLen = len(x.s);
+    if (x.t && segLen > 0 && start >= lastEnd) {
+      parts.push({ type: x.t, from_index: start, length: segLen });
+      lastEnd = start + segLen;
+    }
+    text += x.s;
+  }
+  return parts.length ? { text, metadata: { meta_data_parts: parts } } : { text };
 }
 
 async function send(chat_id, content, rows) {

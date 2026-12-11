@@ -1,15 +1,44 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const PUBLIC_DIR = path.join(__dirname, '..', 'public');
+const FONT_FILE = path.join(PUBLIC_DIR, 'IRANSansWeb.ttf');
+
+// پیکربندی fontconfig در لینوکس/رندر برای شناسایی قطعی فونت IRANSansWeb
+if (fs.existsSync(FONT_FILE) && !process.env.FONTCONFIG_FILE && fs.existsSync('/etc/fonts/fonts.conf')) {
+  const confPath = path.join(os.tmpdir(), 'globalkick-fonts.conf');
+  const conf = `<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "fonts.dtd">
+<fontconfig>
+  <include>/etc/fonts/fonts.conf</include>
+  <dir>${PUBLIC_DIR.replace(/&/g, '&amp;')}</dir>
+</fontconfig>`;
+  try {
+    fs.writeFileSync(confPath, conf, 'utf8');
+    process.env.FONTCONFIG_FILE = confPath;
+  } catch {}
+}
+
 const sharp = require('sharp');
 const { Team, getSetting } = require('./db');
 
 const esc = (s) =>
   String(s).replace(/[<>&"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[c]));
-const FONT = "Vazirmatn, 'Noto Sans Arabic', Tahoma, 'DejaVu Sans', Arial, sans-serif";
+const PERSIAN_DIGITS = '۰۱۲۳۴۵۶۷۸۹';
+const toPersianDigits = (value) => String(value).replace(/[0-9]/g, (digit) => PERSIAN_DIGITS[Number(digit)]);
+const formatNumber = (value) => Number(value).toLocaleString('fa-IR');
 
-// خروجی سریع و کم‌حجم
-const small = (svg, w) =>
-  sharp(Buffer.from(svg))
-    .resize(w)
-    .png({ palette: true, colors: 64, compressionLevel: 6 })
+const FONT = "'IRANSansWeb', IRANSans, Vazirmatn, 'Noto Sans Arabic', Tahoma, 'DejaVu Sans', sans-serif";
+const FONT_B64 = fs.existsSync(FONT_FILE) ? fs.readFileSync(FONT_FILE).toString('base64') : '';
+const FONT_STYLE = FONT_B64
+  ? `<defs><style>@font-face{font-family:'IRANSansWeb';src:url('data:font/ttf;base64,${FONT_B64}') format('truetype');font-weight:normal;font-style:normal;}</style></defs>`
+  : '';
+
+// خروجی با کیفیت بالا (PNG تمام‌رنگی و وضوح بالا)
+const renderPng = (svg) =>
+  sharp(Buffer.from(svg), { density: 144 })
+    .png({ compressionLevel: 6 })
     .toBuffer();
 
 async function sortedTeams() {
@@ -36,7 +65,6 @@ async function tableImage(customTitle) {
   const top = 114;
   const H = top + teams.length * RH + 48;
 
-  // ستون‌ها از چپ به راست: امتیاز، تفاضل، خورده، زده، باخت، مساوی، برد، بازی
   const cols = [
     ['امتیاز', 68],
     ['تفاضل', 142],
@@ -49,11 +77,12 @@ async function tableImage(customTitle) {
   ];
 
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" font-family="${FONT}">
+${FONT_STYLE}
 <rect width="100%" height="100%" fill="#0b1220"/>
-<text x="${W / 2}" y="44" font-size="25" font-weight="bold" fill="#f8fafc" text-anchor="middle">${esc(title)}</text>
+<text x="${W / 2}" y="44" font-size="25" font-weight="bold" fill="#f8fafc" text-anchor="middle">${esc(toPersianDigits(title))}</text>
 <line x1="20" y1="62" x2="${W - 20}" y2="62" stroke="#1e293b" stroke-width="1"/>
 <text x="875" y="${headerY + 18}" font-size="16" font-weight="bold" fill="#94a3b8" text-anchor="middle">رتبه</text>
-<text x="720" y="${headerY + 18}" font-size="16" font-weight="bold" fill="#94a3b8" text-anchor="middle">تیم</text>`;
+<text x="750" y="${headerY + 18}" font-size="16" font-weight="bold" fill="#94a3b8" text-anchor="middle">تیم</text>`;
 
   cols.forEach(([label, x]) => {
     s += `<text x="${x}" y="${headerY + 18}" font-size="16" font-weight="bold" fill="#94a3b8" text-anchor="middle">${label}</text>`;
@@ -63,28 +92,26 @@ async function tableImage(customTitle) {
     const rowTop = top + i * RH;
     const textY = rowTop + 24;
     const gd = t.gf - t.ga;
-    const gdStr = gd > 0 ? `+${gd}` : `${gd}`;
-    const isTop4 = i < 4;
+    const gdStr = gd > 0 ? `+${formatNumber(gd)}` : formatNumber(gd);
+    const isTop4 = i < 3;
     const fill = isTop4 ? '#132242' : i % 2 ? '#111b2e' : '#0e1627';
     const stroke = isTop4 ? ' stroke="#2563eb" stroke-width="2"' : '';
 
     s += `<rect x="18" y="${rowTop + 1}" width="${W - 36}" height="${RH - 3}" rx="5" fill="${fill}"${stroke}/>`;
+    s += `<text x="875" y="${textY}" font-size="16" font-weight="${isTop4 ? 'bold' : 'normal'}" fill="#cbd5e1" text-anchor="middle">${formatNumber(i + 1)}</text>`;
 
-    // رتبه
-    s += `<text x="875" y="${textY}" font-size="16" font-weight="${isTop4 ? 'bold' : 'normal'}" fill="#cbd5e1" text-anchor="middle">${i + 1}</text>`;
+    s += `<text x="828" y="${textY}" font-size="17" font-weight="${isTop4 ? 'bold' : 'normal'}" fill="#f8fafc" text-anchor="end">${esc(toPersianDigits(t.name))}</text>`;
 
-    // لوگوی دایره‌ای تیم
-    const badgeColor = t.color || '#3b82f6';
-    const abbr = esc((t.abbr || t.key || t.name.slice(0, 2)).slice(0, 3));
-    const cx = 824;
-    const cy = rowTop + RH / 2;
-    s += `<circle cx="${cx}" cy="${cy}" r="12" fill="${badgeColor}" stroke="#ffffff44" stroke-width="1.2"/>`;
-    s += `<text x="${cx}" y="${cy + 3.5}" font-size="8.5" font-weight="bold" fill="#ffffff" text-anchor="middle">${abbr}</text>`;
-
-    // نام تیم
-    s += `<text x="798" y="${textY}" font-size="17" font-weight="${isTop4 ? 'bold' : 'normal'}" fill="#f8fafc" text-anchor="end">${esc(t.name)}</text>`;
-
-    const vals = [t.pts, gdStr, t.ga, t.gf, t.l, t.d, t.w, t.p];
+    const vals = [
+      formatNumber(t.pts),
+      gdStr,
+      formatNumber(t.ga),
+      formatNumber(t.gf),
+      formatNumber(t.l),
+      formatNumber(t.d),
+      formatNumber(t.w),
+      formatNumber(t.p),
+    ];
     cols.forEach(([, x], k) => {
       const isPts = k === 0;
       const isGd = k === 1;
@@ -94,9 +121,9 @@ async function tableImage(customTitle) {
   });
 
   const footerY = top + teams.length * RH + 30;
-  s += `<text x="${W / 2}" y="${footerY}" font-size="15" fill="#94a3b8" text-anchor="middle">تعداد تیم‌ها: ${teams.length} | به‌روزرسانی: امروز</text>`;
+  s += `<text x="${W / 2}" y="${footerY}" font-size="15" fill="#94a3b8" text-anchor="middle">تعداد تیم‌ها: ${formatNumber(teams.length)} | به‌روزرسانی: امروز</text>`;
 
-  return small(s + '</svg>', 760);
+  return renderPng(s + '</svg>');
 }
 
 const cnt = (arr) => {
@@ -105,21 +132,21 @@ const cnt = (arr) => {
   return Object.entries(m).map(([n, c]) => (c > 1 ? `${n} ×${c}` : n));
 };
 
-// کارت نتیجه‌ی تک‌بازی (در صورت نیاز)
 async function resultImage({ title, home, away, hg, ag, hs, as, note }) {
   const a = cnt(hs).slice(0, 6);
   const b = cnt(as).slice(0, 6);
   const H = 200 + Math.max(a.length, b.length) * 28;
   let s = `<svg xmlns="http://www.w3.org/2000/svg" width="720" height="${H}" font-family="${FONT}">
+${FONT_STYLE}
 <rect width="720" height="${H}" fill="#0b1220"/><rect width="720" height="60" fill="#172554"/>
-<text x="360" y="39" font-size="22" font-weight="bold" fill="#fff" text-anchor="middle">${esc(title)}</text>
-<text x="170" y="125" font-size="26" fill="#fff" text-anchor="middle">${esc(home)}</text>
-<text x="550" y="125" font-size="26" fill="#fff" text-anchor="middle">${esc(away)}</text>
-<text x="360" y="130" font-size="64" font-weight="bold" fill="#facc15" text-anchor="middle">${hg} - ${ag}</text>`;
-  if (note) s += `<text x="360" y="168" font-size="18" fill="#93c5fd" text-anchor="middle">${esc(note)}</text>`;
-  a.forEach((n, i) => (s += `<text x="170" y="${205 + i * 28}" font-size="19" fill="#cbd5e1" text-anchor="middle">⚽ ${esc(n)}</text>`));
-  b.forEach((n, i) => (s += `<text x="550" y="${205 + i * 28}" font-size="19" fill="#cbd5e1" text-anchor="middle">⚽ ${esc(n)}</text>`));
-  return small(s + '</svg>', 720);
+<text x="360" y="39" font-size="22" font-weight="bold" fill="#fff" text-anchor="middle">${esc(toPersianDigits(title))}</text>
+<text x="170" y="125" font-size="26" fill="#fff" text-anchor="middle">${esc(toPersianDigits(home))}</text>
+<text x="550" y="125" font-size="26" fill="#fff" text-anchor="middle">${esc(toPersianDigits(away))}</text>
+<text x="360" y="130" font-size="64" font-weight="bold" fill="#facc15" text-anchor="middle">${formatNumber(hg)} - ${formatNumber(ag)}</text>`;
+  if (note) s += `<text x="360" y="168" font-size="18" fill="#93c5fd" text-anchor="middle">${esc(toPersianDigits(note))}</text>`;
+  a.forEach((n, i) => (s += `<text x="170" y="${205 + i * 28}" font-size="19" fill="#cbd5e1" text-anchor="middle">⚽ ${esc(toPersianDigits(n))}</text>`));
+  b.forEach((n, i) => (s += `<text x="550" y="${205 + i * 28}" font-size="19" fill="#cbd5e1" text-anchor="middle">⚽ ${esc(toPersianDigits(n))}</text>`));
+  return renderPng(s + '</svg>');
 }
 
 module.exports = { tableImage, resultImage, sortedTeams };

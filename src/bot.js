@@ -13,7 +13,7 @@ const {
 } = require('./db');
 const api = require('./rubika');
 const game = require('./game');
-const { mono, quote } = api;
+const { mono, quote, bold } = api;
 const { POS_FA, PACKS, defaultPlayers, STADIUM_NAMES } = require('./data');
 
 const L = {
@@ -255,11 +255,15 @@ async function announce(caption, photoId) {
 }
 
 
-const transferAnnouncement = (teamName, playerName) =>
-  `🌪 توفان در رختکن | ورود یک فاتح بزرگ 🌪\n\n` +
-  `⚔️ باشگاه [${teamName}] پرده از بزرگترین شکار فصل خود برداشت: [${playerName}] با عقد قراردادی سنگین و پرسروصدا به اردوی تیم ملحق شد.\n\n` +
-  `🗣️ یکی از نزدیکان باشگاه در گفت‌وگویی اختصاصی اذعان داشت: «این خرید فقط برای گل زدن نیست؛ ما یک رهبر و یک ژنرال را به میدان آوردیم.»\n\n` +
-  `📊 از امروز معادلات تمام رقبا باید بر اساس حضور این غول جدید بازنویسی شود.`;
+const transferAnnouncement = (teamName, playerName) => [
+  bold('🌪 توفان در رختکن | ورود یک فاتح بزرگ 🌪'),
+  '\n\n',
+  quote(
+    `⚔️ باشگاه [${teamName}] پرده از بزرگترین شکار فصل خود برداشت: [${playerName}] با عقد قراردادی سنگین و پرسروصدا به اردوی تیم ملحق شد.\n\n` +
+      `🗣️ یکی از نزدیکان باشگاه در گفت‌وگویی اختصاصی اذعان داشت: «این خرید فقط برای گل زدن نیست؛ ما یک رهبر و یک ژنرال را به میدان آوردیم.»`,
+  ),
+  '\n\n📊 از امروز معادلات تمام رقبا باید بر اساس حضور این غول جدید بازنویسی شود.',
+];
 
 const pLv = (p) => p.lv ?? 0;
 const pLine = (p) => `         • ${p.name}${p.premium ? ' 🎖' : ''} (LV ${pLv(p)})${p.injury ? ` 🤕(${p.injury})` : ''}`;
@@ -291,19 +295,24 @@ function statusText(t) {
   const healthLine = injured.length
     ? `🤕 مصدومان: ${injured.map((p) => `${p.name} (${p.injury} بازی)`).join('، ')}`
     : '✅ همه بازیکنان سالم هستند.';
-  return (
-    `🏟 ${t.name}${t.blocked ? ' (🚫 مسدود)' : ''}\n` +
-    `👔 سرمربی: ${t.managerName || 'تنظیم‌نشده'}\n` +
-    `🏟️ ورزشگاه: ${stadiumTitle} (سطح ${t.stadium || 1})\n` +
-    `💰 سرمایه باشگاه: ${fmt(t.coins)} میلیون تومان\n\n` +
-    `👥 کادرهای باشگاه:\n` +
-    `🧑‍🏫 کادر فنی: سطح ${t.coach || 1}\n` +
-    `🩺 کادر پزشکی: سطح ${t.medical || t.staff || 1}\n` +
-    `💪 کادر آمادگی جسمانی: سطح ${t.fitness || 1}\n` +
-    `📊 کادر مدیریتی: سطح ${t.management || 1}\n\n` +
-    `${healthLine}\n\n` +
-    lineupText(t)
-  );
+  return [
+    bold(`🏟 ${t.name}${t.blocked ? ' (🚫 مسدود)' : ''}`),
+    '\n👔 سرمربی: ',
+    mono(t.managerName || 'تنظیم‌نشده'),
+    `\n🏟️ ورزشگاه: ${stadiumTitle} (سطح ${t.stadium || 1})\n💰 سرمایه باشگاه: `,
+    bold(`${fmt(t.coins)} میلیون تومان`),
+    '\n\n',
+    bold('👥 کادرهای باشگاه:'),
+    '\n',
+    quote(
+      `🧑‍🏫 کادر فنی: سطح ${t.coach || 1}\n` +
+        `🩺 کادر پزشکی: سطح ${t.medical || t.staff || 1}\n` +
+        `💪 کادر آمادگی جسمانی: سطح ${t.fitness || 1}\n` +
+        `📊 کادر مدیریتی: سطح ${t.management || 1}`,
+    ),
+    `\n\n${healthLine}\n\n`,
+    quote(lineupText(t)),
+  ];
 }
 
 const packsText = () => [
@@ -326,7 +335,7 @@ const catRows = (backBtn = L.back) => [Object.keys(CAT).slice(0, 2), Object.keys
 const starsIn = async (pos) => Store.find({ pos }).sort({ price: 1 }).lean();
 
 const HELP = [
-  '⚽ Global Kick\n\n',
+  bold('⚽ Global Kick'), '\n\n',
   quote(`۱) با /team و رمز تیم وارد تیمتان شوید (رمز را از «کد تیم من» دوباره می‌بینید).
 ۲) از «تیم من» ترکیب، تاکتیک و ارتقاها را مدیریت کنید.
 ۳) «فروشگاه»: پک بودجه و بازیکن VIP (با تومان) + بازار نقل‌وانتقال (خرید/فروش بازیکن بین تیم‌ها با گرو).
@@ -335,10 +344,14 @@ const HELP = [
 ];
 
 const CREATOR_INFO = [
-  '👨\u200d💻 سازنده ربات\n\n',
-  'این ربات توسط علیرضا صامدی ساخته شده است.\n\n',
-  '⚽ Global Kick یک ربات هوشمند مدیریت لیگ و جام حذفی فوتبال در روبیکاست که امکان هدایت باشگاه‌ها، ارتقای بازیکنان و کادرها، بازار نقل‌وانتقالات، بازیکنان VIP و شبیه‌سازی خودکار مسابقات را فراهم می‌کند.\n\n',
-  '💡 برای ادامه همکاری، سفارش ربات اختصاصی یا دریافت و توسعه این پروژه می‌توانید از طریق آیدی زیر در ارتباط باشید:\n🆔 @fcalireza001',
+  bold('👨\u200d💻 سازنده ربات'),
+  '\n\n',
+  quote(
+    'این ربات توسط علیرضا صامدی ساخته شده است.\n\n' +
+      '⚽ Global Kick یک ربات هوشمند مدیریت لیگ و جام حذفی فوتبال در روبیکاست که امکان هدایت باشگاه‌ها، ارتقای بازیکنان و کادرها، بازار نقل‌وانتقالات، بازیکنان VIP و شبیه‌سازی خودکار مسابقات را فراهم می‌کند.',
+  ),
+  '\n\n💡 برای ادامه همکاری، سفارش ربات اختصاصی یا دریافت و توسعه این پروژه می‌توانید از طریق آیدی زیر در ارتباط باشید:\n🆔 ',
+  mono('@fcalireza001'),
 ];
 
 const S = {};
@@ -399,7 +412,7 @@ S.swap2 = async (u, t, chat) => {
   bp.slot = out.slot;
   out.slot = null;
   await team.save();
-  return menu(chat, u, 'team', `✅ ${bp.name} جایگزین ${out.name} شد.\n\n${lineupText(team)}`);
+  return menu(chat, u, 'team', [bold(`✅ ${bp.name} جایگزین ${out.name} شد.`), '\n\n', quote(lineupText(team))]);
 };
 
 S.tac = async (u, t, chat) => {
@@ -795,7 +808,7 @@ S.vListShow = async (u, t, chat) => {
   const stars = await starsIn(u.ctx.pos);
   const s = findVipByBtn(stars, t);
   if (!s) return api.send(chat, 'از دکمه‌ها انتخاب کنید.');
-  return api.send(chat, `⭐ ${s.name}\n📍 پست: ${POS_FA[s.pos]}\n🎖 لول: LV ${s.lv || 15}\n💵 قیمت: ${fmt(s.price)} تومان`);
+  return api.send(chat, [bold(`⭐ ${s.name}`), '\n\n', quote(`📍 پست: ${POS_FA[s.pos]}\n🎖 لول: LV ${s.lv || 15}\n💵 قیمت: ${fmt(s.price)} تومان`)]);
 };
 
 // افزودن VIP به فروشگاه
@@ -1076,7 +1089,7 @@ async function route(u, t, chat, m) {
           chat,
           u,
           'pSimWeek',
-          `⚽ شبیه‌سازی هفته\n\nفصل فعال: فصل ${s?.teamCount || activeCount} تیمی - ${dateStr}\nلطفاً شماره هفته مورد نظر را وارد کنید (فقط عدد):`,
+          [bold('⚽ شبیه‌سازی هفته'), '\n\n', quote(`فصل فعال: فصل ${s?.teamCount || activeCount} تیمی - ${dateStr}`), '\nلطفاً شماره هفته مورد نظر را وارد کنید (فقط عدد):'],
           [[L.pBackPanel]],
         );
       }
