@@ -3,6 +3,7 @@ require('dotenv').config();
 
 const c = {
   token: process.env.BOT_TOKEN,
+  rubikaBase: (process.env.RUBIKA_BASE_URL || 'https://botapi.rubika.ir/v3').replace(/\/+$/, ''),
   mongo: process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/globalkick',
   ownerPass: process.env.OWNER_PASS,
   adminPass: process.env.ADMIN_PASS,

@@ -75,9 +75,19 @@ async function poll() {
   }
 }
 
+process.on('unhandledRejection', (err) => console.error('UnhandledRejection:', err?.message || err));
+
 (async () => {
   const server = startHealthServer();
-  await db.connect();
+  while (!stopping) {
+    try {
+      await db.connect();
+      break;
+    } catch (e) {
+      console.error('❌ MongoDB connect error, retrying in 5s:', e.message);
+      await sleep(5000);
+    }
+  }
   const me = await api.call('getMe');
   console.log('🤖 Bot:', me?.data?.bot?.bot_title || me?.status);
   const timer = setInterval(() => tick().catch((e) => console.error('tick error:', e)), 30000);

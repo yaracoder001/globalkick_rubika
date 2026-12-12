@@ -1,13 +1,21 @@
 const cfg = require('./config');
-const BASE = `https://botapi.rubika.ir/v3/${cfg.token}`;
+const BASE = `${cfg.rubikaBase}/${cfg.token}`;
 
 async function call(method, data = {}) {
-  const r = await fetch(`${BASE}/${method}`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (j.status && j.status !== 'OK') console.error(`[rubika] ${method}:`, JSON.stringify(j));
-  return j;
+  try {
+    const r = await fetch(`${BASE}/${method}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+      signal: AbortSignal.timeout(25000),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (j.status && j.status !== 'OK') console.error(`[rubika] ${method}:`, JSON.stringify(j));
+    return j;
+  } catch (e) {
+    console.error(`[rubika] ${method} network error:`, e.cause?.code || e.message);
+    return { status: 'ERROR', error: e.message };
+  }
 }
 const kb = (rows) => ({
   rows: rows.map((r) => ({ buttons: r.map((t) => ({ id: t, type: 'Simple', button_text: t })) })),
