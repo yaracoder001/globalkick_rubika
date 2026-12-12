@@ -1,7 +1,7 @@
 const { Team, Fixture, getSetting, setSetting, getChannel, getGroup } = require('./db');
 const api = require('./rubika');
 const cfg = require('./config');
-const { tableImage, sortedTeams } = require('./table');
+const { tableImage, sortedTeams, invalidateTableCache } = require('./table');
 
 const KO_NEXT = { R16: 'QF', QF: 'SF', SF: 'F' };
 const STAGE_FA = { L: 'لیگ', R16: 'یک‌هشتم نهایی', QF: 'یک‌چهارم نهایی', SF: 'نیمه‌نهایی', F: 'فینال' };

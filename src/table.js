@@ -21,6 +21,8 @@ if (fs.existsSync(FONT_FILE) && !process.env.FONTCONFIG_FILE && fs.existsSync('/
 }
 
 const sharp = require('sharp');
+sharp.cache({ memory: 64, files: 0 });
+sharp.concurrency(1);
 const { Team, getSetting } = require('./db');
 
 const esc = (s) =>
@@ -52,7 +54,14 @@ async function sortedTeams() {
   );
 }
 
+const TABLE_CACHE = new Map();
+const TABLE_CACHE_TTL = 15000;
+function invalidateTableCache() { TABLE_CACHE.clear(); }
+
 async function tableImage(customTitle) {
+  const cacheKey = customTitle || '__default__';
+  const hit = TABLE_CACHE.get(cacheKey);
+  if (hit && Date.now() - hit.at < TABLE_CACHE_TTL) return hit.buf;
   const [teams, season] = await Promise.all([sortedTeams(), getSetting('season')]);
   const dateStr = (season?.startDate || new Date().toISOString().slice(0, 10)).replace(/-/g, '/');
   const title = customTitle || `فصل ${teams.length} تیمی - ${dateStr}`;
@@ -112,7 +121,9 @@ ${FONT_STYLE}
   const footerY = top + teams.length * RH + 30;
   s += `<text x="${W / 2}" y="${footerY}" font-size="15" fill="#94a3b8" text-anchor="middle">تعداد تیم‌ها: ${fa(teams.length)} | به‌روزرسانی: امروز</text>`;
 
-  return renderPng(s + '</svg>');
+  const buf = await renderPng(s + '</svg>');
+  TABLE_CACHE.set(cacheKey, { at: Date.now(), buf });
+  return buf;
 }
 
 const cnt = (arr) => {
@@ -135,7 +146,9 @@ ${FONT_STYLE}
   if (note) s += `<text x="360" y="168" font-size="18" fill="#93c5fd" text-anchor="middle">${esc(note)}</text>`;
   a.forEach((n, i) => (s += `<text x="170" y="${205 + i * 28}" font-size="19" fill="#cbd5e1" text-anchor="middle">⚽ ${esc(n)}</text>`));
   b.forEach((n, i) => (s += `<text x="550" y="${205 + i * 28}" font-size="19" fill="#cbd5e1" text-anchor="middle">⚽ ${esc(n)}</text>`));
-  return renderPng(s + '</svg>');
+  const buf = await renderPng(s + '</svg>');
+  TABLE_CACHE.set(cacheKey, { at: Date.now(), buf });
+  return buf;
 }
 
-module.exports = { tableImage, resultImage, sortedTeams };
+module.exports = { tableImage, resultImage, sortedTeams, invalidateTableCache };

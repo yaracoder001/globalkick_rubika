@@ -44,6 +44,8 @@ const TeamS = new Schema({
 });
 TeamS.index({ blocked: 1, pts: -1 });
 TeamS.index({ name: 1 });
+TeamS.index({ ownerUid: 1 });
+TeamS.index({ joinCode: 1 });
 
 const UserS = new Schema({
   uid: { type: String, unique: true },
@@ -149,7 +151,7 @@ M.getChannel = async () => (await M.getSetting('channel')) || cfg.channel;
 M.getGroup = async () => (await M.getSetting('group')) || cfg.group;
 
 M.connect = async () => {
-  await mongoose.connect(cfg.mongo, { maxPoolSize: 10 });
+  await mongoose.connect(cfg.mongo, { maxPoolSize: 10, minPoolSize: 2, serverSelectionTimeoutMS: 10000, socketTimeoutMS: 45000 });
   if ((await M.Team.countDocuments()) === 0) {
     await M.Team.insertMany(
       TEAMS.map(([key, name, base, color, abbr]) => ({
@@ -163,9 +165,10 @@ M.connect = async () => {
     console.log(`✅ ${TEAMS.length} باشگاه پیش‌فرض ساخته شد`);
   }
 
-  // مهاجرت: اسم‌های عمومی قدیمی به اسم واقعی‌نما
-  const GENERIC = /^(دروازه‌بان|مدافع|هافبک|مهاجم) \d+ /;
-  for (const t of await M.Team.find()) {
+  // مهاجرت یک‌باره: اسم‌های عمومی قدیمی به اسم واقعی‌نما
+  if (!(await M.getSetting('migrated_v1'))) {
+    const GENERIC = /^(دروازه‌بان|مدافع|هافبک|مهاجم) \d+ /;
+    for (const t of await M.Team.find()) {
     const def = TEAMS.find((x) => x[0] === t.key);
     const base = def?.[2] || 75;
     const fresh = defaultPlayers(t.key, t.name, base);
@@ -184,7 +187,9 @@ M.connect = async () => {
       t.abbr = def[4];
       ch = true;
     }
-    if (ch) await t.save();
+      if (ch) await t.save();
+    }
+    await M.setSetting('migrated_v1', true);
   }
 
   if ((await M.Store.countDocuments()) === 0 && STARS.length) {

@@ -1,4 +1,5 @@
 const http = require('http');
+const mongoose = require('mongoose');
 const cfg = require('./config');
 const db = require('./db');
 const api = require('./rubika');
@@ -26,7 +27,7 @@ function startHealthServer() {
   const server = http.createServer((req, res) => {
     if (req.url === '/health' || req.url === '/') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ ok: true, service: 'global-kick-bot', time: new Date().toISOString() }));
+      return res.end(JSON.stringify({ ok: true, service: 'global-kick-bot', db: mongoose.connection.readyState === 1, uptimeSec: Math.floor(process.uptime()), memMB: Math.round(process.memoryUsage().rss / 1048576), time: new Date().toISOString() }));
     }
     res.writeHead(404);
     res.end();
@@ -37,13 +38,29 @@ function startHealthServer() {
   return server;
 }
 
+let botLogged = false;
+
 async function poll() {
   let offset = await db.getSetting('offset');
   const startedAt = Math.floor(Date.now() / 1000);
+  let errStreak = 0;
   while (!stopping) {
     let hadUpdates = false;
     try {
       const r = await api.call('getUpdates', { offset_id: offset || undefined, limit: 50 });
+      if (r?.status === 'ERROR') {
+        errStreak++;
+        await sleep(Math.min(5000, 1500 * errStreak));
+        continue;
+      }
+      errStreak = 0;
+      if (!botLogged && r?.status === 'OK') {
+        const me = await api.call('getMe');
+        if (me?.data?.bot?.bot_title) {
+          console.log('🤖 Bot:', me.data.bot.bot_title);
+          botLogged = true;
+        }
+      }
       const updates = r?.data?.updates || [];
       hadUpdates = updates.length > 0;
       const tasks = [];
@@ -89,8 +106,24 @@ process.on('unhandledRejection', (err) => console.error('UnhandledRejection:', e
     }
   }
   const me = await api.call('getMe');
-  console.log('🤖 Bot:', me?.data?.bot?.bot_title || me?.status);
-  const timer = setInterval(() => tick().catch((e) => console.error('tick error:', e)), 30000);
+  if (me?.data?.bot?.bot_title) {
+    console.log('🤖 Bot:', me.data.bot.bot_title);
+    botLogged = true;
+  } else {
+    console.log('🤖 Bot: waiting for Rubika API connection...');
+  }
+  let tickRunning = false;
+  const timer = setInterval(async () => {
+    if (tickRunning || stopping) return;
+    tickRunning = true;
+    try {
+      await tick();
+    } catch (e) {
+      console.error('tick error:', e);
+    } finally {
+      tickRunning = false;
+    }
+  }, 30000);
 
   const shutdown = () => {
     stopping = true;
